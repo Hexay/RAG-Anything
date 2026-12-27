@@ -33,6 +33,7 @@ from lightrag.operate import extract_entities, merge_nodes_and_edges
 
 # Import prompt templates
 from raganything.prompt import PROMPTS
+from raganything.caption_resume import caption_resume
 from raganything.document_context import (
     get_document_source,
     set_document_source,
@@ -489,14 +490,43 @@ class BaseModalProcessor:
             self.content_format = content_format
         logger.info(f"Content source set with format: {content_format}")
 
-    async def _call_caption_model(self, *args, **kwargs):
-        """Call the caption model, marking its failures as ``ModalCaptionError``."""
+    def _is_complete_caption(self, reply) -> bool:
+        """Whether ``reply`` parses into the text fields that storage needs."""
         try:
-            return await self.modal_caption_func(*args, **kwargs)
+            data = self._robust_json_parse(reply)
+            entity = data["entity_info"]
+            fields = [data["detailed_description"], entity["entity_name"]]
+            fields += [entity["entity_type"], entity["summary"]]
+        except Exception:
+            return False
+        return all(isinstance(field, str) and field.strip() for field in fields)
+
+    async def _call_caption_model(self, *args, plain_text=False, **kwargs):
+        """Call the caption model, marking its failures as ``ModalCaptionError``.
+
+        During ingestion a complete reply is kept and used instead of asking
+        again. ``plain_text`` marks a prompt that doesn't ask for JSON.
+        """
+        captions = caption_resume.get()
+        if captions is not None:
+            key = captions.key(args, kwargs)
+            kept = captions.get(key)
+            if kept is not None:
+                return kept
+        try:
+            reply = await self.modal_caption_func(*args, **kwargs)
         except Exception as exc:
             raise ModalCaptionError(
                 f"{type(self).__name__} caption model call failed: {exc}"
             ) from exc
+        if captions is not None:
+            if plain_text:
+                complete = isinstance(reply, str) and reply.strip()
+            else:
+                complete = self._is_complete_caption(reply)
+            if complete:
+                captions.keep(key, reply)
+        return reply
 
     def _get_context_for_item(self, item_info: Dict[str, Any]) -> str:
         """Get context for current processing item

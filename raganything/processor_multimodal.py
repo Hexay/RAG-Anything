@@ -13,6 +13,7 @@ from typing import Any
 from lightrag.utils import compute_mdhash_id
 
 from raganything.base import DocStatus
+from raganything.caption_resume import CaptionResume, caption_resume
 from raganything.modalprocessors import ModalCaptionError
 from raganything.document_context import skip_kg_for
 from raganything.document_controls import (
@@ -114,6 +115,10 @@ class MultimodalIngestMixin:
                 pipeline_status["latest_message"] = log_message
                 pipeline_status["history_messages"].append(log_message)
 
+        captions = CaptionResume(self.lightrag, doc_id)
+        if not force_reprocess:
+            await captions.load()
+        captions_token = caption_resume.set(captions)
         try:
             await self._process_multimodal_content_batch_type_aware(
                 multimodal_items=multimodal_items, file_path=file_path, doc_id=doc_id
@@ -143,10 +148,13 @@ class MultimodalIngestMixin:
                 raise
             finally:
                 skip_kg_for.reset(token)
+        finally:
+            caption_resume.reset(captions_token)
 
         # Both paths have stored their chunks. A failed status write must reach
         # the ingestion's error handler without running the processors again.
         await self._commit_document(doc_id)
+        await captions.clear()
 
         log_message = "Multimodal content processing complete"
         self.logger.info(log_message)
@@ -168,6 +176,12 @@ class MultimodalIngestMixin:
         ingestion = self._current_ingestion(doc_id)
         if ingestion is not None and await ingestion.wanted_elsewhere():
             return
+        captions = caption_resume.get()
+        if captions is not None:
+            if isinstance(error, ModalCaptionError):
+                await captions.persist()
+            else:
+                await captions.clear()
         current = await self.lightrag.doc_status.get_by_id(doc_id)
         updates = {
             "status": DocStatus.FAILED,

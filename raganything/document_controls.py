@@ -45,6 +45,7 @@ from lightrag.exceptions import PipelineCancelledException
 from lightrag.utils import logger
 
 from raganything.base import DocStatus
+from raganything.caption_resume import CaptionResume
 
 T = TypeVar("T")
 
@@ -636,6 +637,9 @@ class Ingestion:
             self.preexisting = writing[0].preexisting
         elif record:
             self.preexisting = dict(record)
+        else:
+            # Deleting the document through LightRAG directly leaves its captions.
+            await CaptionResume(self.owner.lightrag, doc_id).clear()
         self.claimed = True
 
     async def failed(

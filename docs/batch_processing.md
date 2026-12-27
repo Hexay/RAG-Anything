@@ -273,6 +273,14 @@ recover, even after a failed forced reprocess. A parse-cache hit whose local
 media file has been removed triggers reparsing; HTTP, HTTPS and S3 references
 are not checked for local existence.
 
+When some descriptions fail, the finished ones are kept in LightRAG's LLM cache
+until the document completes, is deleted or fails while being stored, so a retry
+only calls the model for the missing items. Replies without all the requested
+fields are not kept. This needs `enable_llm_cache_for_entity_extract`
+(on by default). After changing the caption model or its settings, retry with
+`force_multimodal_reprocess=True` to describe every item again. Audio
+transcripts are not kept.
+
 ## Configuration
 
 ### Environment Variables

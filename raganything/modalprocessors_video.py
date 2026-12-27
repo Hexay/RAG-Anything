@@ -420,6 +420,7 @@ class VideoModalProcessor(BaseModalProcessor):
                             system_prompt=self._prompt_templates[
                                 "IMAGE_ANALYSIS_SYSTEM"
                             ],
+                            plain_text=True,
                         )
                     except ModalCaptionError:
                         raise

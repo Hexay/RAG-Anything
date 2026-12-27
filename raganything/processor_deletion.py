@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from raganything.caption_resume import CaptionResume
 from raganything.modal_ownership import (
     document_caption_entities,
     refresh_surviving_captions,
@@ -367,6 +368,8 @@ class DocumentDeletionMixin:
                 "media_files_deleted": False,
                 "lightrag_result": lightrag_result,
             }
+
+        await CaptionResume(self.lightrag, doc_id).clear()
 
         multimodal_status_deleted = False
         if hasattr(self, "multimodal_status_cache") and self.multimodal_status_cache:
